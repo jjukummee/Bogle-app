@@ -85,9 +85,9 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('top-action-홈')));
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('주문하기'));
+    await tester.tap(find.text('색칠놀이'));
     await tester.pump(const Duration(seconds: 1));
-    await capture(tester, 'ipad-order');
+    await capture(tester, 'ipad-coloring');
     await tester.tap(find.byKey(const ValueKey('top-action-홈')));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('친구들 보러가기'), findsOneWidget);

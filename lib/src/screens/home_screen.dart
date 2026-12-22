@@ -12,9 +12,9 @@ import '../theme/bogle_viewport.dart';
 import '../widgets/bogle_widgets.dart';
 import '../widgets/top_bar.dart';
 import 'archive_screen.dart';
+import 'coloring_screen.dart';
 import 'create_studio_screen.dart';
 import 'loading_screen.dart';
-import 'order_screen.dart';
 import 'profile_screen.dart';
 
 part 'home/home_card.dart';
@@ -300,23 +300,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                     flex: 210,
                                     child: _HomeCard(
                                       appear: _stagger(3),
-                                      label: '주문하기',
-                                      semantics: '굿즈 주문하기',
+                                      label: '색칠놀이',
+                                      semantics: '색칠 도안 고르기',
                                       colors: const [
                                         Color(0xFF9FE3C4),
                                         Color(0xFF6CCDA2),
                                       ],
                                       onTap: () => _open(
-                                        OrderScreen(repository: repository),
+                                        ColoringScreen(repository: repository),
                                       ),
                                       art: _Floating(
                                         idle: _idle,
                                         lift: 5,
                                         tilt: -0.05,
                                         offset: 0.25,
-                                        child: Image.asset(
-                                          'assets/figma/home_order_cart.png',
-                                          width: 168,
+                                        child: SvgPicture.asset(
+                                          'assets/coloring/home_coloring.svg',
+                                          width: 200,
                                           height: 168,
                                         ),
                                       ),

@@ -23,7 +23,7 @@ void main() {
 
     expect(find.text('친구들 보러가기'), findsOneWidget);
     expect(find.text('친구 그리기 / 사진찍기'), findsOneWidget);
-    expect(find.text('주문하기'), findsOneWidget);
+    expect(find.text('색칠놀이'), findsOneWidget);
     expect(find.bySemanticsLabel('친구 그리기 또는 사진찍기'), findsOneWidget);
   });
 
@@ -36,7 +36,7 @@ void main() {
     await waitForStartup(tester);
     await tester.pump(const Duration(seconds: 2));
     expect(tester.binding.transientCallbackCount, greaterThan(0));
-    await tester.tap(find.text('주문하기'));
+    await tester.tap(find.text('색칠놀이'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('뒤로'));
     await tester.pump(const Duration(seconds: 1));

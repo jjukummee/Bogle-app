@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 import 'local_store.dart';
+import 'coloring.dart';
 import 'conversation_archive.dart';
+import 'house_gifts.dart';
 
 /// Durable grace-period cleanup, shared by local and server-backed friends.
 class RetiredFriends {
@@ -85,6 +87,9 @@ class RetiredFriends {
       ConversationArchive.discardCached(id, store: store);
       await files.removeDocument('conversation-${Uri.encodeComponent(id)}');
       await files.removeDocument('window-$id');
+      await files.removeDocument(GiftBook.documentFor(id));
+      await files.removeDocument(GiftBook.sketchFor(id));
+      await files.removeDocument(ColoringPage.documentFor('friend-$id'));
       tasks.remove(id);
     }
     await store?.write('retired_friends', tasks);

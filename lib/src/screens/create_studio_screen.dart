@@ -13,6 +13,7 @@ import '../data/studio_camera.dart';
 import '../drawing/drawing_controller.dart';
 import '../drawing/color_picker.dart';
 import '../drawing/pencil_input.dart';
+import '../drawing/sketch_task.dart';
 import '../drawing/studio_draft.dart';
 import '../drawing/paper_viewport.dart';
 import '../theme/bogle_theme.dart';
@@ -39,6 +40,7 @@ class CreateStudioScreen extends StatefulWidget {
     this.camera,
     this.pickPhoto,
     this.draft,
+    this.task,
   });
   final CharacterRepository repository;
 
@@ -47,6 +49,9 @@ class CreateStudioScreen extends StatefulWidget {
   final StudioCamera Function()? camera;
   final PhotoPicker? pickPhoto;
   final StudioDraft? draft;
+
+  /// Draws this instead of a new friend; comes with a [draft] of its own.
+  final SketchTask? task;
   @override
   State<CreateStudioScreen> createState() => _CreateStudioScreenState();
 }
@@ -372,12 +377,18 @@ class _CreateStudioScreenState extends State<CreateStudioScreen>
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
       if (png == null) {
         _messages.currentState?.showSnackBar(
-          const SnackBar(content: Text('친구가 될 그림을 먼저 그려 주세요.')),
+          SnackBar(
+            content: Text(widget.task?.emptyMessage ?? '친구가 될 그림을 먼저 그려 주세요.'),
+          ),
         );
         return;
       }
       await _draft.flush();
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (widget.task case final task?) {
+        await task.onDone(context, png);
+        return;
+      }
       _openGeneration(
         GenerationInput(
           png,
@@ -428,6 +439,7 @@ class _CreateStudioScreenState extends State<CreateStudioScreen>
   Widget build(BuildContext context) {
     if (_draftReady && !_restoringDraft) _keepDraft();
     final drawing = _mode == CreateMode.drawing;
+    final task = widget.task;
     return ScaffoldMessenger(
       key: _messages,
       child: Scaffold(
@@ -439,42 +451,8 @@ class _CreateStudioScreenState extends State<CreateStudioScreen>
               // modes as its pills.
               AppTopBar(
                 repository: widget.repository,
-                center: Row(
-                  key: const ValueKey('studio-mode-switch'),
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: TopBarPill(
-                        MediaQuery.sizeOf(context).width < 900
-                            ? '그리기'
-                            : 'Drawing',
-                        compact: MediaQuery.sizeOf(context).width < 900,
-                        key: const ValueKey('studio-mode-drawing'),
-                        selected: drawing,
-                        onTap: () => setState(() => _mode = CreateMode.drawing),
-                      ),
-                    ),
-                    SizedBox(
-                      width: BogleViewport.of(context).usable.width < 900
-                          ? 12
-                          : 24,
-                    ),
-                    Flexible(
-                      child: TopBarPill(
-                        MediaQuery.sizeOf(context).width < 900
-                            ? '사진'
-                            : 'Take a photo',
-                        compact: MediaQuery.sizeOf(context).width < 900,
-                        key: const ValueKey('studio-mode-photo'),
-                        selected: !drawing,
-                        onTap: () {
-                          _stopDrawing(cancel: false);
-                          setState(() => _mode = CreateMode.photo);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
+                center: task == null ? _modeSwitch(drawing) : null,
+                title: task?.title,
               ),
               Expanded(
                 child: SafeArea(
@@ -500,6 +478,35 @@ class _CreateStudioScreenState extends State<CreateStudioScreen>
       ),
     );
   }
+
+  Widget _modeSwitch(bool drawing) => Row(
+    key: const ValueKey('studio-mode-switch'),
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Flexible(
+        child: TopBarPill(
+          MediaQuery.sizeOf(context).width < 900 ? '그리기' : 'Drawing',
+          compact: MediaQuery.sizeOf(context).width < 900,
+          key: const ValueKey('studio-mode-drawing'),
+          selected: drawing,
+          onTap: () => setState(() => _mode = CreateMode.drawing),
+        ),
+      ),
+      SizedBox(width: BogleViewport.of(context).usable.width < 900 ? 12 : 24),
+      Flexible(
+        child: TopBarPill(
+          MediaQuery.sizeOf(context).width < 900 ? '사진' : 'Take a photo',
+          compact: MediaQuery.sizeOf(context).width < 900,
+          key: const ValueKey('studio-mode-photo'),
+          selected: !drawing,
+          onTap: () {
+            _stopDrawing(cancel: false);
+            setState(() => _mode = CreateMode.photo);
+          },
+        ),
+      ),
+    ],
+  );
 
   // ---- Pointer handling ------------------------------------------------
 
@@ -676,133 +683,163 @@ class _CreateStudioScreenState extends State<CreateStudioScreen>
   // ---- Sketchbook ------------------------------------------------------
 
   Widget _buildDrawing() {
+    // The page's own labels make way for the back button.
+    final inset = widget.task == null ? 24.0 : 88.0;
     return LayoutBuilder(
       builder: (context, workspace) => ClipRRect(
         borderRadius: BorderRadius.circular(24),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            RepaintBoundary(
-              child: LayoutBuilder(
-                key: _canvasKey,
-                builder: (context, box) {
-                  if (_draft.pageSize.isEmpty && !_restoringDraft) {
-                    _draft.pageSize = _drawing.paperExtent(box.biggest);
-                    _draft.changed();
-                  }
-                  if (_viewport != box.biggest) {
-                    final previous = _viewport;
-                    _viewport = box.biggest;
-                    final v = _view.value;
-                    // Preserve the relative viewport position while resizing.
-                    if (!previous.isEmpty) {
-                      _view.value = (
-                        scale: v.scale,
-                        pan: _clampPan(
-                          Offset(
-                            v.pan.dx * _viewport.width / previous.width,
-                            v.pan.dy * _viewport.height / previous.height,
-                          ),
-                          v.scale,
-                        ),
-                      );
+            // A page to colour stays clear of the palette along the bottom.
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: widget.task?.outline == null ? 0 : 72,
+              ),
+              child: RepaintBoundary(
+                child: LayoutBuilder(
+                  key: _canvasKey,
+                  builder: (context, box) {
+                    if (_draft.pageSize.isEmpty && !_restoringDraft) {
+                      _draft.pageSize = _drawing.paperExtent(box.biggest);
+                      _draft.changed();
                     }
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) {
-                        _checkVisibleInk();
-                        _keepDraft();
-                      }
-                    });
-                  }
-                  return Listener(
-                    key: const ValueKey('drawing-canvas'),
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: _pointerDown,
-                    onPointerMove: _pointerMove,
-                    onPointerUp: _pointerUp,
-                    onPointerCancel: (e) => _pointerUp(e, cancel: true),
-                    child: ColoredBox(
-                      color: BogleColors.cream,
-                      child: ValueListenableBuilder<_View>(
-                        valueListenable: _view,
-                        builder: (context, view, page) => Transform(
-                          transform: _paperFit.transform(
-                            zoom: view.scale,
-                            pan: view.pan,
+                    if (_viewport != box.biggest) {
+                      final previous = _viewport;
+                      _viewport = box.biggest;
+                      final v = _view.value;
+                      // Preserve the relative viewport position while resizing.
+                      if (!previous.isEmpty) {
+                        _view.value = (
+                          scale: v.scale,
+                          pan: _clampPan(
+                            Offset(
+                              v.pan.dx * _viewport.width / previous.width,
+                              v.pan.dy * _viewport.height / previous.height,
+                            ),
+                            v.scale,
                           ),
-                          child: OverflowBox(
-                            alignment: Alignment.topLeft,
-                            minWidth: _paperSize.width,
-                            maxWidth: _paperSize.width,
-                            minHeight: _paperSize.height,
-                            maxHeight: _paperSize.height,
-                            child: ClipRect(
-                              child: SizedBox(
-                                width: _paperSize.width,
-                                height: _paperSize.height,
-                                child: page,
+                        );
+                      }
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) {
+                          _checkVisibleInk();
+                          _keepDraft();
+                        }
+                      });
+                    }
+                    return Listener(
+                      key: const ValueKey('drawing-canvas'),
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: _pointerDown,
+                      onPointerMove: _pointerMove,
+                      onPointerUp: _pointerUp,
+                      onPointerCancel: (e) => _pointerUp(e, cancel: true),
+                      child: ColoredBox(
+                        color: BogleColors.cream,
+                        child: ValueListenableBuilder<_View>(
+                          valueListenable: _view,
+                          builder: (context, view, page) => Transform(
+                            transform: _paperFit.transform(
+                              zoom: view.scale,
+                              pan: view.pan,
+                            ),
+                            child: OverflowBox(
+                              alignment: Alignment.topLeft,
+                              minWidth: _paperSize.width,
+                              maxWidth: _paperSize.width,
+                              minHeight: _paperSize.height,
+                              maxHeight: _paperSize.height,
+                              child: ClipRect(
+                                child: SizedBox(
+                                  width: _paperSize.width,
+                                  height: _paperSize.height,
+                                  child: page,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        child: ColoredBox(
-                          color: Colors.white,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (_paper != Paper.blank)
+                          child: ColoredBox(
+                            color: Colors.white,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (_paper != Paper.blank)
+                                  RepaintBoundary(
+                                    child: CustomPaint(
+                                      key: ValueKey('paper-${_paper.name}'),
+                                      painter: PaperPainter(_paper),
+                                    ),
+                                  ),
                                 RepaintBoundary(
                                   child: CustomPaint(
-                                    key: ValueKey('paper-${_paper.name}'),
-                                    painter: PaperPainter(_paper),
+                                    painter: InkPainter(_drawing),
+                                    isComplex: true,
+                                    willChange: true,
                                   ),
                                 ),
-                              RepaintBoundary(
-                                child: CustomPaint(
-                                  painter: InkPainter(_drawing),
-                                  isComplex: true,
-                                  willChange: true,
-                                ),
-                              ),
-                              IgnorePointer(
-                                child: CustomPaint(
-                                  painter: _EraserRing(
-                                    _eraserAt,
-                                    _width / 2,
-                                    _view,
-                                    fitScale: _paperFit.scale,
+                                // Over the colours, so the lines stay sharp
+                                // however much is scribbled across them.
+                                if (widget.task?.outline case final outline?)
+                                  IgnorePointer(
+                                    child: RepaintBoundary(
+                                      child: CustomPaint(
+                                        key: const ValueKey('studio-outline'),
+                                        painter: OutlinePainter(outline),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                              IgnorePointer(
-                                child: RepaintBoundary(
+                                IgnorePointer(
                                   child: CustomPaint(
-                                    key: const ValueKey('pencil-hover-preview'),
-                                    painter: _PencilHoverPreview(
-                                      _hoverAt,
+                                    painter: _EraserRing(
+                                      _eraserAt,
                                       _width / 2,
                                       _view,
-                                      _tool == DrawingTool.eraser
-                                          ? Colors.white
-                                          : _color,
-                                      _tool == DrawingTool.eraser,
                                       fitScale: _paperFit.scale,
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                                IgnorePointer(
+                                  child: RepaintBoundary(
+                                    child: CustomPaint(
+                                      key: const ValueKey(
+                                        'pencil-hover-preview',
+                                      ),
+                                      painter: _PencilHoverPreview(
+                                        _hoverAt,
+                                        _width / 2,
+                                        _view,
+                                        _tool == DrawingTool.eraser
+                                            ? Colors.white
+                                            : _color,
+                                        _tool == DrawingTool.eraser,
+                                        fitScale: _paperFit.scale,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
+            if (widget.task != null)
+              Positioned(
+                left: 16,
+                top: 16,
+                child: BogleBackButton(
+                  size: 56,
+                  onTap: () => Navigator.maybePop(context),
+                ),
+              ),
             Positioned(
               top: 20,
-              left: 24,
+              left: inset,
               child: IgnorePointer(
                 child: Text(
                   '나의 상상 스케치북',
@@ -912,7 +949,7 @@ class _CreateStudioScreenState extends State<CreateStudioScreen>
               ),
             ),
             Positioned(
-              left: 24,
+              left: inset,
               top: 40,
               child: IgnorePointer(
                 child: Text(
@@ -1000,6 +1037,7 @@ class _CreateStudioScreenState extends State<CreateStudioScreen>
                         builder: (context, _, _) => _DoneButton(
                           enabled: _visibleInk.value && !_exporting,
                           onTap: _create,
+                          label: widget.task?.doneLabel ?? '친구로 만들기',
                           caption: true,
                         ),
                       ),
@@ -1195,7 +1233,8 @@ class _CreateStudioScreenState extends State<CreateStudioScreen>
                 ],
               ),
             ),
-            _paperMenu(),
+            // Printed lines would run through the picture to colour.
+            if (widget.task?.outline == null) _paperMenu(),
             _divider(),
             ValueListenableBuilder<int>(
               valueListenable: _drawing.history,

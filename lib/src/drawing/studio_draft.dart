@@ -10,11 +10,14 @@ enum Paper { blank, dots, grid, lines }
 /// Device-local sketch draft, independent of a page's lifetime. Vector ink,
 /// undo and tool preferences survive relaunches when a store is attached.
 class StudioDraft {
-  StudioDraft({this.store}) {
+  StudioDraft({this.store, this.document = 'sketchbook'}) {
     drawing.history.addListener(_inkChanged);
     ready = _restore();
   }
   final LocalStore? store;
+
+  /// The name it is saved under: the sketchbook, or a page of its own.
+  final String document;
   static int _serial = 0;
   static String _nextRevision() =>
       '${DateTime.now().microsecondsSinceEpoch}-${_serial++}';
@@ -56,7 +59,7 @@ class StudioDraft {
   bool pencilDoubleTap = true, leftHanded = false;
   Future<void> _restore() async {
     try {
-      final data = await store?.read('sketchbook');
+      final data = await store?.read(document);
       if (data is! Map) return;
       if (data['drawing'] is Map) drawing.restore(data['drawing'] as Map);
       _revision = data['revision'] as String? ?? _revision;
@@ -118,7 +121,7 @@ class StudioDraft {
     if (_restoring || _disposed || store == null) return;
     _saveTimer?.cancel();
     try {
-      await store!.write('sketchbook', {
+      await store!.write(document, {
         'drawing': drawing.snapshot(),
         'revision': _revision,
         'paper': paper.name,
