@@ -55,16 +55,16 @@ void main() {
         // Cards in the Figma proportions: the tall one on the left, two
         // stacked on the right, 48/1194 of the width apart.
         final draw = tester.getRect(find.bySemanticsLabel('친구 그리기 또는 사진찍기'));
-        final order = tester.getRect(find.bySemanticsLabel('굿즈 주문하기'));
+        final coloring = tester.getRect(find.bySemanticsLabel('색칠 도안 고르기'));
         // On the Figma frame's own shape the card matches it exactly; on
         // 4:3 screens the cards use the extra height and grow taller.
         if (size == const Size(1194, 834)) {
           expect(play.width / play.height, closeTo(536 / 468, .08));
         }
         expect(draw.top, closeTo(play.top, 1));
-        expect(order.bottom, closeTo(play.bottom, 1));
+        expect(coloring.bottom, closeTo(play.bottom, 1));
         expect(draw.left - play.right, closeTo(size.width * 48 / 1194, 2));
-        expect(draw.height, closeTo(order.height, 1));
+        expect(draw.height, closeTo(coloring.height, 1));
         expect(play.top, greaterThan(brand.bottom));
 
         for (final label in ['홈', '알림', '마이페이지']) {

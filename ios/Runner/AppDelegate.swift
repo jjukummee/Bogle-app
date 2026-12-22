@@ -21,6 +21,9 @@ import ImageIO
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "BoglePencilInput") {
       BoglePencilInput.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "BogleSheetPrinter") {
+      BogleSheetPrinter.register(with: registrar)
+    }
   }
 }
 
@@ -103,6 +106,51 @@ final class BoglePencilInput: NSObject, FlutterPlugin, UIPencilInteractionDelega
   }
 }
 
+/// Hands one finished A4 page to the system print panel (AirPrint / PDF).
+final class BogleSheetPrinter: NSObject, FlutterPlugin {
+  private let registrar: FlutterPluginRegistrar
+
+  init(registrar: FlutterPluginRegistrar) {
+    self.registrar = registrar
+    super.init()
+  }
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(name: "bogle/print", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(BogleSheetPrinter(registrar: registrar), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "print" else { result(FlutterMethodNotImplemented); return }
+    guard let args = call.arguments as? [String: Any],
+          let typed = args["bytes"] as? FlutterStandardTypedData,
+          let image = UIImage(data: typed.data) else {
+      result(FlutterError(code: "invalid_page", message: "출력할 그림을 준비하지 못했어요.", details: nil)); return
+    }
+    guard UIPrintInteractionController.isPrintingAvailable, let view = registrar.viewController?.view else {
+      result(FlutterError(code: "unavailable", message: "이 기기에서는 출력할 수 없어요.", details: nil)); return
+    }
+    let info = UIPrintInfo(dictionary: nil)
+    info.jobName = args["name"] as? String ?? "보글 색칠 도안"
+    info.outputType = .general
+    info.orientation = .landscape
+    let controller = UIPrintInteractionController.shared
+    controller.printInfo = info
+    controller.printingItem = image
+    // The panel is a popover on iPad: keep it in the middle of the page.
+    let anchor = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+    let shown = controller.present(from: anchor, in: view, animated: true) { _, completed, error in
+      if let error {
+        result(FlutterError(code: "print_failed", message: "출력하지 못했어요. 프린터를 확인해 주세요.", details: error.localizedDescription))
+      } else {
+        result(completed)
+      }
+    }
+    if !shown {
+      result(FlutterError(code: "unavailable", message: "출력 화면을 열지 못했어요.", details: nil))
+    }
+  }
+}
 
 /// On-device image preparation. Serial worker keeps Vision off the UI thread.
 final class BoglePhotoPreparation: NSObject, FlutterPlugin {

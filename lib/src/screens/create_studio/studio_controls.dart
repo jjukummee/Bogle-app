@@ -423,10 +423,12 @@ class _DoneButton extends StatelessWidget {
   const _DoneButton({
     required this.enabled,
     required this.onTap,
+    required this.label,
     this.caption = false,
   });
   final bool enabled;
   final VoidCallback onTap;
+  final String label;
 
   /// "완성" under the button, so it reads as finishing, not as a tool.
   final bool caption;
@@ -437,11 +439,11 @@ class _DoneButton extends StatelessWidget {
         ? Duration.zero
         : const Duration(milliseconds: 280);
     return Tooltip(
-      message: '친구로 만들기',
+      message: label,
       child: Semantics(
         button: true,
         enabled: enabled,
-        label: '친구로 만들기',
+        label: label,
         excludeSemantics: true,
         child: AnimatedScale(
           duration: motion,

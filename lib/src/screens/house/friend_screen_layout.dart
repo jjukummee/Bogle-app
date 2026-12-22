@@ -242,7 +242,11 @@ extension on _FriendScreenState {
     var lo = margin, hi = w - margin;
     final band = Rect.fromLTRB(0, tip.dy - balloon.height, w, tip.dy);
     for (final card in [
-      if (_stagePan < 20) ...[?_card(_namePlate), ?_card(_back)],
+      if (_stagePan < 20) ...[
+        ?_card(_namePlate),
+        ?_card(_back),
+        ?_card(_wishCard),
+      ],
     ]) {
       if (!card.overlaps(band)) continue;
       if (card.center.dx < w / 2) {

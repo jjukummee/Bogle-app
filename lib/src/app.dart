@@ -100,6 +100,9 @@ class _BogleAppState extends State<BogleApp> with WidgetsBindingObserver {
         'sketchbook' => '스케치북 초안',
         'profile' => '프로필',
         _ when name.startsWith('conversation-') => '이 친구와의 대화 기록',
+        _ when name.startsWith('gifts-') => '이 친구에게 그려 준 선물',
+        _ when name.startsWith('present-') => '그리던 선물',
+        _ when name.startsWith('coloring-') => '색칠하던 그림',
         _ => '저장 정보',
       };
       return await showDialog<bool>(

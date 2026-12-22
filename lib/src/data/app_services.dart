@@ -13,6 +13,7 @@ import 'character_generation.dart';
 import 'character_repository.dart';
 import 'chat_service.dart';
 import 'conversation_archive.dart';
+import 'house_gifts.dart';
 import 'local_store.dart';
 import 'motion_service.dart';
 import 'order_repository.dart';
@@ -130,6 +131,9 @@ class AppServices {
   final OrderRepository orders;
   final LocalStore? draftStore;
   final ConversationArchive conversations;
+
+  /// What the child has drawn for each friend's house, kept on the iPad.
+  late final gifts = GiftBook(store: draftStore);
   final CharacterGenerator generator;
   final ChatService chat;
   final MotionService motion;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:bogle_app/src/app.dart';
@@ -6,7 +7,9 @@ import 'package:bogle_app/src/data/character_repository.dart';
 import 'package:bogle_app/src/data/order_repository.dart';
 import 'package:bogle_app/src/models/character_friend.dart';
 import 'package:bogle_app/src/screens/loading_screen.dart';
+import 'package:bogle_app/src/screens/order_screen.dart';
 import 'package:bogle_app/src/screens/setup_friend_screen.dart';
+import 'package:bogle_app/src/widgets/bogle_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,7 +118,18 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('top-action-홈')));
       await frames(tester);
 
-      await tester.tap(find.text('주문하기'));
+      await tester.tap(find.text('색칠놀이'));
+      await frames(tester, 800);
+      await capture(tester, 'coloring');
+      await tester.tap(find.byKey(const ValueKey('top-action-홈')));
+      await frames(tester);
+
+      // Home no longer leads to ordering; My Page still does.
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .push(bogleRoute<void>(OrderScreen(repository: friends))),
+      );
       await frames(tester, 800);
       await capture(tester, 'order-pick');
       await tester.tap(find.text('뭉글이 인형 만들기'));

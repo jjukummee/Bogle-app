@@ -1,6 +1,7 @@
 import '../data/api/api_client.dart';
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -8,17 +9,21 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../data/app_services.dart';
 import '../data/character_repository.dart';
 import '../data/chat_service.dart';
+import '../data/coloring.dart';
 import '../data/conversation_archive.dart';
 import '../data/failures.dart';
 import '../data/friend_talk.dart';
+import '../data/house_gifts.dart';
 import '../data/korean.dart';
 import '../data/motion_service.dart';
 import '../data/window_view.dart';
+import '../drawing/sketch_task.dart';
 import '../models/character_friend.dart';
 import '../models/friend_status.dart';
 import '../theme/bogle_theme.dart';
 import '../widgets/bogle_widgets.dart';
 import '../widgets/top_bar.dart';
+import 'create_studio_screen.dart';
 import 'house/chat_panel.dart';
 import 'house/conversation_dock.dart';
 import 'house/scene_speech.dart';
@@ -26,6 +31,7 @@ import 'house/figure_motion.dart';
 import 'house/house_widgets.dart';
 import 'house/invite_tray.dart';
 import 'house/motion_clip_player.dart';
+import 'house/room_gifts.dart';
 import 'house/room_scene.dart';
 import 'house/sleep_schedule_dialog.dart';
 import 'house/snacks.dart';
@@ -34,6 +40,7 @@ import 'profile/profile_widgets.dart';
 part 'house/friend_screen_layout.dart';
 part 'house/company.dart';
 part 'house/snack_time.dart';
+part 'house/wishes.dart';
 
 /// The friend's house (Figma 568:2335, asleep 568:2533): the friend keeps
 /// living in a room made for it, looking out on its own view. It lives
@@ -147,6 +154,14 @@ class _FriendScreenState extends State<FriendScreen>
   /// clear of.
   final _namePlate = GlobalKey();
   final _back = GlobalKey();
+  final _wishCard = GlobalKey();
+
+  /// What the child has drawn for this house, and what the friend would
+  /// like today.
+  late final GiftBook _giftBook = AppServices.of(context).gifts;
+  List<HouseGift> _gifts = const [];
+  Wish? _wish;
+  bool _drawingGift = false;
 
   /// Snack time: the tray is open, a snack may be on its way, and the
   /// friend leans toward a snack being dragged (see [LivingCharacter.gaze]).
@@ -428,6 +443,7 @@ class _FriendScreenState extends State<FriendScreen>
     } catch (error) {
       if (mounted) _tell(failureMessage(error, '이전 이야기를 읽지 못했어요.'));
     }
+    final welcome = await _loadGifts(asleep: status.asleep);
     if (!mounted || request != _request) return;
     setState(() {
       _loadError = null;
@@ -440,7 +456,7 @@ class _FriendScreenState extends State<FriendScreen>
         ..addAll(history.map((item) => item.speaker));
       _bubble = status.asleep
           ? _talk.say(TalkTopic.asleep)
-          : _talk.say(TalkTopic.greet);
+          : welcome ?? _talk.say(TalkTopic.greet);
       _recordLine((mine: false, text: _bubble!));
     });
     _followSchedule();
@@ -597,9 +613,14 @@ class _FriendScreenState extends State<FriendScreen>
     setState(() => _recordLine((mine: true, text: text)));
     final t = topic ?? _talk.topicFor(text);
     _answer(text, t);
-    // Every chat is a memory; enough memories and the friend grows.
+    await _remember(text);
+  }
+
+  /// Every chat and every present is a memory; enough memories and the
+  /// friend grows.
+  Future<void> _remember(String memory) async {
     try {
-      await widget.repository.addMemory(_friend.id, text);
+      await widget.repository.addMemory(_friend.id, memory);
     } catch (error) {
       if (mounted) _tell(failureMessage(error, '이야기를 추억으로 저장하지 못했어요.'));
       return;
@@ -929,6 +950,14 @@ class _FriendScreenState extends State<FriendScreen>
           bottomOverflow: pan,
         ),
       ),
+      if (_gifts.isNotEmpty)
+        Positioned.fill(
+          child: RoomGifts(
+            gifts: _gifts,
+            lightsOff: status?.asleep ?? false,
+            onTap: _talkOfGift,
+          ),
+        ),
       Positioned(
         left: _hostCenter(w) - size / 2,
         bottom: feet,
@@ -1106,6 +1135,22 @@ class _FriendScreenState extends State<FriendScreen>
               friend: _friend,
               status: status,
               onEditSleep: _editSleep,
+            ),
+          ),
+        ),
+      if (_wish case final wish?
+          when status?.asleep == false && !_chatOpen && !_welcome)
+        Positioned(
+          right: 54 * room.sx,
+          top: top + 100 * scale,
+          child: Transform.scale(
+            scale: scale,
+            alignment: Alignment.topRight,
+            child: WishCard(
+              key: _wishCard,
+              name: _friend.name,
+              text: wish.askIn(_talk.register),
+              onDraw: _drawingGift ? null : () => _drawGift(wish),
             ),
           ),
         ),
